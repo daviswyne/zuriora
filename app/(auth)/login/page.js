@@ -14,7 +14,7 @@ import { ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS, dashboardPath, safeRedirectPath 
 export const metadata = { title: 'Sign in' };
 
 const PAGE_ERRORS = {
-  link: 'That email link is invalid or has expired. Please try again.',
+  link: 'That email link is invalid, has expired, or was already used. If you already confirmed your email, just sign in below. Otherwise ask for a new link.',
   profile: 'We could not load your profile. Please sign in again.',
 };
 
