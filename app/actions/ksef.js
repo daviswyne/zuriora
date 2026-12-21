@@ -35,9 +35,9 @@ export async function saveSectionAction(_prev, formData) {
   return { success: 'Saved.' };
 }
 
-// A student scores their own project; a teacher scores a student's. The database decides who may.
+// Only the class teacher scores a project. The database also checks the link to the class.
 export async function saveScoresAction(_prev, formData) {
-  const actor = await getActionSession(['student', 'teacher']);
+  const actor = await getActionSession(['teacher']);
   if (actor.error) return { error: actor.error };
   const projectId = formData.get('projectId');
   if (!isUuid(projectId)) return { error: 'We could not find that project.' };
@@ -46,12 +46,26 @@ export async function saveScoresAction(_prev, formData) {
   const feedback = String(formData.get('feedback') ?? '').slice(0, 1500);
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('save_ksef_scores', {
-    p_project: projectId, p_kind: actor.session.profile.role === 'teacher' ? 'teacher' : 'self',
+    p_project: projectId, p_kind: 'teacher',
     p_scores: parsed.scores, p_feedback: feedback || null,
   });
   if (error) return { error: ksefErrorMessage(error) };
   revalidatePath(`/dashboard/projects/${projectId}`);
   return { success: `Saved. Total so far: ${data} out of 80.` };
+}
+
+// The owner shares the project with their class teacher, or takes sharing back.
+export async function setSharingAction(_prev, formData) {
+  const actor = await getActionSession(['student']);
+  if (actor.error) return { error: actor.error };
+  const projectId = formData.get('projectId');
+  if (!isUuid(projectId)) return { error: 'We could not find that project.' };
+  const shared = formData.get('shared') === 'on';
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('set_ksef_sharing', { p_project: projectId, p_shared: shared });
+  if (error) return { error: ksefErrorMessage(error) };
+  revalidatePath(`/dashboard/projects/${projectId}`);
+  return { success: shared ? 'Shared with your teacher.' : 'Sharing is off. Your teacher can no longer see this project.' };
 }
 
 export async function deleteProjectAction(_prev, formData) {

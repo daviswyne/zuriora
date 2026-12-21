@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import ActionForm from '@/components/ActionForm';
 import { Alert, Badge, Card, CardTitle, PageHeader } from '@/components/ui';
-import { deleteProjectAction, saveScoresAction, saveSectionAction } from '@/app/actions/ksef';
+import { deleteProjectAction, saveScoresAction, saveSectionAction, setSharingAction } from '@/app/actions/ksef';
 import { getKsefProject } from '@/lib/data';
 import { RUBRIC, RUBRIC_TOTAL, SECTIONS, SECTION_MAX_LENGTH, scoreTotal } from '@/lib/ksef';
 import { requireSession } from '@/lib/session';
@@ -27,10 +27,9 @@ export default async function ProjectPage({ params }) {
   if (!isOwner && !isTeacher) notFound();
 
   const byKey = Object.fromEntries(sections.map((s) => [s.key, s]));
-  const self = scores.find((s) => s.kind === 'self');
   const teacher = scores.find((s) => s.kind === 'teacher');
   const doneCount = SECTIONS.filter((s) => byKey[s.key]?.done).length;
-  const mine = isOwner ? self : teacher;
+  const mine = teacher;
 
   return (
     <>
@@ -39,10 +38,19 @@ export default async function ProjectPage({ params }) {
       </PageHeader>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Card><p className="text-sm text-slate-600">Student&apos;s own score</p><p className="text-2xl font-bold">{self ? `${scoreTotal(self.scores)} / ${RUBRIC_TOTAL}` : 'Not scored'}</p></Card>
         <Card><p className="text-sm text-slate-600">Teacher&apos;s score</p><p className="text-2xl font-bold">{teacher ? `${scoreTotal(teacher.scores)} / ${RUBRIC_TOTAL}` : 'Not scored'}</p>
           {teacher?.feedback ? <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">Teacher feedback: {teacher.feedback}</p> : null}</Card>
       </div>
+
+      {isOwner ? (
+        <div className="mt-6">
+          <Card>
+            <CardTitle title="Sharing with your teacher" description="Your report is private. Only the class teacher can see it, and only while it is shared." />
+            <ActionForm action={setSharingAction} hidden={{ projectId: project.id }} submitLabel="Save sharing setting" pendingLabel="Saving…"
+              fields={[{ name: 'shared', label: 'Share this project with my class teacher', type: 'checkbox', defaultValue: project.shared_with_teacher ? 'on' : '' }]} />
+          </Card>
+        </div>
+      ) : null}
 
       <div className="mt-6 space-y-4">
         <h2 className="text-lg font-bold text-slate-900">Report</h2>
@@ -65,22 +73,21 @@ export default async function ProjectPage({ params }) {
         ))}
       </div>
 
-      <div className="mt-8">
-        <Card>
-          <CardTitle title={isOwner ? 'Score your own project' : 'Score this project'}
-            description={isOwner ? 'Be honest. Use the same 80-mark score sheet the judges use. Leave a line as "Not scored" if you are unsure.' : 'Marks follow the KSEF score sheet. The student sees your total and feedback.'} />
-          {!isOwner && !isTeacher ? null : (
+      {isTeacher ? (
+        <div className="mt-8">
+          <Card>
+            <CardTitle title="Score this project" description="Marks follow the KSEF score sheet. The student sees your total and feedback." />
             <ActionForm action={saveScoresAction} hidden={{ projectId: project.id }} submitLabel="Save scores" pendingLabel="Saving…"
-              fields={[...scoreFields(mine), ...(isTeacher ? [{ name: 'feedback', label: 'Feedback for the student', type: 'textarea', rows: 4, maxLength: 1500, defaultValue: teacher?.feedback ?? '' }] : [])]} />
-          )}
-        </Card>
-      </div>
+              fields={[...scoreFields(mine), { name: 'feedback', label: 'Feedback for the student', type: 'textarea', rows: 4, maxLength: 1500, defaultValue: teacher?.feedback ?? '' }]} />
+          </Card>
+        </div>
+      ) : null}
 
       {isOwner ? (
         <div className="mt-8"><Card><CardTitle title="Delete this project" description="This removes the report and the scores for good." />
           <ActionForm action={deleteProjectAction} hidden={{ projectId: project.id }} submitLabel="Delete project" pendingLabel="Deleting…" fields={[]} /></Card></div>
       ) : null}
-      {isTeacher ? <div className="mt-6"><Alert tone="info">You can read this report but not change it.</Alert></div> : null}
+      {isTeacher ? <div className="mt-6"><Alert tone="info">You can read and score this report. Only the student can change the writing.</Alert></div> : null}
     </>
   );
 }

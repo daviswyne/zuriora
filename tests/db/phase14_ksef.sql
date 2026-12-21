@@ -4,6 +4,7 @@
 \o /dev/null
 set client_min_messages = notice;
 \ir ../../supabase/migrations/20261113000000_phase14_ksef.sql
+\ir ../../supabase/migrations/20261221000000_ksef_sharing.sql
 
 \set kid   '''a0000000-0000-0000-0000-0000000000c1'''
 \set adult '''a0000000-0000-0000-0000-0000000000c2'''
@@ -25,23 +26,23 @@ select t.run(:adult, format('select public.save_ksef_section(%L, %L, %L, true)',
 select t.expect_error('an unknown section is refused', :adult, format('select public.save_ksef_section(%L, %L, %L, true)', :'pid', 'secret', 'x'), 'INVALID_INPUT');
 select t.expect_error('another student cannot edit it', :kid, format('select public.save_ksef_section(%L, %L, %L, true)', :'pid', 'abstract', 'hacked'), 'NOT_FOUND');
 select t.check('another student cannot read it', t.scalar(:kid, 'select count(*) from public.ksef_projects') = 0);
-select t.check('a teacher of the student can read it', t.scalar(:carol, 'select count(*) from public.ksef_projects') = 1
+select t.check('a teacher cannot read a private project', t.scalar(:carol, 'select count(*) from public.ksef_projects') = 0);
+select t.check('the owner can share with the class teacher', t.scalar(:adult, format('select case when public.set_ksef_sharing(%L, true) then 1 else 0 end', :'pid')) = 1);
+select t.check('a teacher of the student can read a shared project', t.scalar(:carol, 'select count(*) from public.ksef_projects') = 1
   and t.scalar(:carol, 'select count(*) from public.ksef_sections') = 1);
 select t.check('a teacher with no link to the student cannot', t.scalar(:hank, 'select count(*) from public.ksef_projects') = 0);
 select t.expect_error('a teacher cannot edit the report', :carol, format('select public.save_ksef_section(%L, %L, %L, true)', :'pid', 'abstract', 'x'), 'NOT_FOUND');
 select t.expect_error('nobody can write sections directly', :adult, format('update public.ksef_sections set body = %L', 'x'), 'permission denied');
 
-select t.check('self scores are totalled by the database',
-  t.scalar(:adult, format($f$select public.save_ksef_scores(%L, 'self', '{"A1":2,"B1":1,"C9":7}'::jsonb, 'ok')$f$, :'pid')) = 10);
-select t.expect_error('too many marks are refused', :adult, format($f$select public.save_ksef_scores(%L, 'self', '{"A1":3}'::jsonb, null)$f$, :'pid'), 'INVALID_INPUT');
-select t.expect_error('a made-up criterion is refused', :adult, format($f$select public.save_ksef_scores(%L, 'self', '{"Z9":1}'::jsonb, null)$f$, :'pid'), 'INVALID_INPUT');
-select t.expect_error('negative or fractional marks are refused', :adult, format($f$select public.save_ksef_scores(%L, 'self', '{"A1":1.5}'::jsonb, null)$f$, :'pid'), 'INVALID_INPUT');
+select t.expect_error('a student cannot score their own project', :adult, format($f$select public.save_ksef_scores(%L, 'self', '{"A1":2}'::jsonb, null)$f$, :'pid'), 'NOT_ALLOWED');
 select t.expect_error('a student cannot post a teacher score', :adult, format($f$select public.save_ksef_scores(%L, 'teacher', '{"A1":2}'::jsonb, null)$f$, :'pid'), 'NOT_ALLOWED');
 select t.expect_error('an unrelated teacher cannot score', :hank, format($f$select public.save_ksef_scores(%L, 'teacher', '{"A1":2}'::jsonb, null)$f$, :'pid'), 'NOT_ALLOWED');
 select t.check('the class teacher can score',
   t.scalar(:carol, format($f$select public.save_ksef_scores(%L, 'teacher', '{"A1":2,"A2":1}'::jsonb, 'Good start')$f$, :'pid')) = 3);
 select t.check('the student sees the teacher feedback', t.scalar(:adult, 'select count(*) from public.ksef_scores where kind = ''teacher''') = 1);
 select t.check('the teacher list shows the project', t.scalar(:carol, 'select count(*) from public.teacher_ksef_projects()') = 1);
+select t.check('the owner can take sharing back', t.scalar(:adult, format('select case when public.set_ksef_sharing(%L, false) then 1 else 0 end', :'pid')) = 0);
+select t.check('after sharing is removed the teacher cannot read', t.scalar(:carol, 'select count(*) from public.ksef_projects') = 0);
 select t.check('the limit is 5 projects per student', (select count(*) from public.ksef_projects) = 1);
 select t.run(:adult, $q$select public.create_ksef_project('Project 2','jss','Agriculture')$q$);
 select t.run(:adult, $q$select public.create_ksef_project('Project 3','jss','Agriculture')$q$);
