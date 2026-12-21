@@ -5,6 +5,7 @@
 set client_min_messages = notice;
 \ir ../../supabase/migrations/20261113000000_phase14_ksef.sql
 \ir ../../supabase/migrations/20261221000000_ksef_sharing.sql
+\ir ../../supabase/migrations/20261222000000_ksef_teacher_institution.sql
 
 \set kid   '''a0000000-0000-0000-0000-0000000000c1'''
 \set adult '''a0000000-0000-0000-0000-0000000000c2'''
@@ -26,10 +27,17 @@ select t.run(:adult, format('select public.save_ksef_section(%L, %L, %L, true)',
 select t.expect_error('an unknown section is refused', :adult, format('select public.save_ksef_section(%L, %L, %L, true)', :'pid', 'secret', 'x'), 'INVALID_INPUT');
 select t.expect_error('another student cannot edit it', :kid, format('select public.save_ksef_section(%L, %L, %L, true)', :'pid', 'abstract', 'hacked'), 'NOT_FOUND');
 select t.check('another student cannot read it', t.scalar(:kid, 'select count(*) from public.ksef_projects') = 0);
+-- Carol must be an active teacher at the institution that runs her class (see migration 20261222).
+insert into public.memberships (institution_id, user_id, role, status)
+select distinct institution_id, :carol::uuid, 'teacher'::public.membership_role, 'active'::public.membership_status from public.classes where name = 'Under 18 class' and teacher_id = :carol
+on conflict (institution_id, user_id) do update set role = 'teacher', status = 'active';
 select t.check('a teacher cannot read a private project', t.scalar(:carol, 'select count(*) from public.ksef_projects') = 0);
 select t.check('the owner can share with the class teacher', t.scalar(:adult, format('select case when public.set_ksef_sharing(%L, true) then 1 else 0 end', :'pid')) = 1);
 select t.check('a teacher of the student can read a shared project', t.scalar(:carol, 'select count(*) from public.ksef_projects') = 1
   and t.scalar(:carol, 'select count(*) from public.ksef_sections') = 1);
+update public.memberships set status = 'pending' where user_id = :carol and role = 'teacher';
+select t.check('a teacher who has left the institution cannot read a shared project', t.scalar(:carol, 'select count(*) from public.ksef_projects') = 0);
+update public.memberships set status = 'active' where user_id = :carol and role = 'teacher';
 select t.check('a teacher with no link to the student cannot', t.scalar(:hank, 'select count(*) from public.ksef_projects') = 0);
 select t.expect_error('a teacher cannot edit the report', :carol, format('select public.save_ksef_section(%L, %L, %L, true)', :'pid', 'abstract', 'x'), 'NOT_FOUND');
 select t.expect_error('nobody can write sections directly', :adult, format('update public.ksef_sections set body = %L', 'x'), 'permission denied');
