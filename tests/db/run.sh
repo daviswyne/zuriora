@@ -41,3 +41,4 @@ psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f phase8_privacy.sql
 psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f phase10_roles.sql
 psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f phase13_trust.sql
 psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f phase14_ksef.sql
+psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f phase15_streams.sql
