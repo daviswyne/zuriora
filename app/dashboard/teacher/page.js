@@ -5,7 +5,8 @@ import QueryError from '@/components/QueryError';
 import Roadmap from '@/components/Roadmap';
 import { Card, CardTitle, EmptyState, PageHeader, StatCard, buttonClasses, statusBadge } from '@/components/ui';
 import { joinInstitutionAction, leaveInstitutionAction } from '@/app/actions/institution';
-import { getMinorsAwaiting, getMyMemberships, getTeacherRoster } from '@/lib/data';
+import { respondToAssignmentAction } from '@/app/actions/streams';
+import { getMinorsAwaiting, getMyMemberships, getMyStreamAssignments, getTeacherRoster } from '@/lib/data';
 import { formatDate, institutionTypeLabel } from '@/lib/format';
 import { requireRole } from '@/lib/session';
 
@@ -14,7 +15,7 @@ export const metadata = { title: 'Teacher dashboard' };
 export default async function TeacherDashboard({ searchParams }) {
   const session = await requireRole('teacher');
   const params = await searchParams;
-  const [memberships, roster, minors] = await Promise.all([getMyMemberships(session), getTeacherRoster(session), getMinorsAwaiting(session)]);
+  const [memberships, roster, minors, assignments] = await Promise.all([getMyMemberships(session), getTeacherRoster(session), getMinorsAwaiting(session), getMyStreamAssignments(session)]);
   const active = memberships.filter((m) => m.status === 'active');
 
   return (
@@ -32,6 +33,32 @@ export default async function TeacherDashboard({ searchParams }) {
       </div>
 
       <div className="mt-6"><MinorConfirmations minors={minors} /></div>
+
+      {assignments.length > 0 ? (
+        <div className="mt-6">
+          <Card>
+            <CardTitle title="Your streams" description="Streams your school has assigned to you. Accept to confirm, or decline if this is not for you." />
+            <ul className="divide-y divide-slate-100">
+              {assignments.map((a) => (
+                <li key={`${a.stream_id}-${a.role}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <span>
+                    <span className="font-medium text-slate-900">{a.grade_name} {a.stream_name}</span>
+                    <span className="block text-sm text-slate-600">{a.role === 'class_teacher' ? 'Class teacher' : 'Subject teacher'}</span>
+                  </span>
+                  {a.status === 'pending' ? (
+                    <div className="flex gap-2">
+                      <ActionForm action={respondToAssignmentAction} hidden={{ streamId: a.stream_id, accept: 'true' }} submitLabel="Accept" pendingLabel="Saving…" fields={[]} />
+                      <ActionForm action={respondToAssignmentAction} hidden={{ streamId: a.stream_id, accept: 'false' }} submitLabel="Decline" pendingLabel="Saving…" fields={[]} />
+                    </div>
+                  ) : (
+                    statusBadge(a.status)
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      ) : null}
 
       <div className="mt-8 grid gap-6 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-3">

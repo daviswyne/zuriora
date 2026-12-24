@@ -3,10 +3,11 @@ import DemoLock from '@/components/DemoLock';
 import MinorConfirmations from '@/components/MinorConfirmations';
 import QueryError from '@/components/QueryError';
 import Roadmap from '@/components/Roadmap';
+import StreamsCard from '@/components/StreamsCard';
 import { Alert, Badge, Card, CardTitle, EmptyState, PageHeader, StatCard, buttonClasses, statusBadge } from '@/components/ui';
 import { approveMemberAction, removeMemberAction, saveInstitutionAction } from '@/app/actions/institution';
 import { vouchTeacherAction } from '@/app/actions/trust';
-import { getInstitutionMembers, getMinorsAwaiting, getOwnedInstitution, getTeacherRequestsForMySchool } from '@/lib/data';
+import { getInstitutionMembers, getMinorsAwaiting, getOwnedInstitution, getSchoolStreams, getTeacherRequestsForMySchool } from '@/lib/data';
 import { formatDate } from '@/lib/format';
 import { requireRole } from '@/lib/session';
 import { INSTITUTION_TYPES } from '@/lib/validation';
@@ -105,10 +106,11 @@ export default async function InstitutionDashboard({ searchParams }) {
     );
   }
 
-  const [members, minors, teacherRequests] = await Promise.all([
+  const [members, minors, teacherRequests, streamData] = await Promise.all([
     getInstitutionMembers(session, institution.id),
     getMinorsAwaiting(session),
     getTeacherRequestsForMySchool(session),
+    getSchoolStreams(session, institution.id),
   ]);
   const isLive = session.mode === 'live';
   const pending = members.filter((m) => m.status === 'pending');
@@ -166,6 +168,14 @@ export default async function InstitutionDashboard({ searchParams }) {
               {institution.join_code}
             </p>
           </Card>
+
+          <StreamsCard
+            institutionId={institution.id}
+            streams={streamData.streams}
+            coordinators={streamData.coordinators}
+            teachers={members.filter((m) => m.role === 'teacher' && m.status === 'active')}
+            isLive={isLive}
+          />
 
           <Card>
             <CardTitle title="Members" description="Teachers and students who joined or asked to join." />
